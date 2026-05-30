@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Снайперский Метроном</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f2f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+        }
+        .time-now {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 20px;
+            font-family: monospace;
+        }
+        .inputs {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .input-group label {
+            font-size: 0.8rem;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        input[type="number"] {
+            width: 60px;
+            padding: 8px;
+            font-size: 1.2rem;
+            text-align: center;
+            border: 2px solid #ccc;
+            border-radius: 6px;
+        }
+        button {
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: white;
+            background-color: #007bff;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        .status {
+            margin-top: 20px;
+            font-size: 1.1rem;
+            color: #28a745;
+            font-weight: bold;
+            min-height: 24px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="time-now" id="clock">00:00:00</div>
+    
+    <div class="inputs">
+        <div class="input-group">
+            <label>Час</label>
+            <input type="number" id="targetHour" min="0" max="23" value="17">
+        </div>
+        <div class="input-group">
+            <label>Мин</label>
+            <input type="number" id="targetMin" min="0" max="59" value="59">
+        </div>
+        <div class="input-group">
+            <label>Сек</label>
+            <input type="number" id="targetSec" min="0" max="59" value="34">
+        </div>
+    </div>
+
+    <button id="startBtn">Включить радар</button>
+    <div class="status" id="statusText">Ожидание запуска...</div>
+</div>
+
+<script>
+    // Создаем аудиоконтекст
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    // Переменные настроек
+    const BEAT_INTERVAL = 1500; // Интервал метронома в миллисекундах (1.5 секунды)
+    let isRadarActive = false;
+    let countdownTimer = null;
+    let metronomeTimer = null;
+
+    // Элементы интерфейса
+    const clockEl = document.getElementById('clock');
+    const hourInput = document.getElementById('targetHour');
+    const minInput = document.getElementById('targetMin');
+    const secInput = document.getElementById('targetSec');
+    const startBtn = document.getElementById('startBtn');
+    const statusTextEl = document.getElementById('statusText');
+
+    // Функция генерации звука
+    function playSound(frequency, duration) {
+        const osc = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = frequency;
+        gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration);
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    // Живые часы на экране
+    setInterval(() => {
+        const now = new Date();
+        clockEl.textContent = now.toTimeString().split(' ')[0];
+    }, 200);
+
+    // Логика работы кнопки
+    startBtn.addEventListener('click', () => {
+        if (isRadarActive) return;
+        
+        // Разрешаем аудио в браузере
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+
+        isRadarActive = true;
+        startBtn.disabled = true;
+        hourInput.disabled = true;
+        minInput.disabled = true;
+        secInput.disabled = true;
+        
+        const targetH = parseInt(hourInput.value);
+        const targetM = parseInt(minInput.value);
+        const targetS = parseInt(secInput.value);
+        
+        statusTextEl.textContent = `Радар взведен на ${String(targetH).padStart(2,'0')}:${String(targetM).padStart(2,'0')}:${String(targetS).padStart(2,'0')}`;
+        statusTextEl.style.color = '#007bff';
+
+        // Каждую секунду проверяем время для старта отсчета
+        countdownTimer = setInterval(() => {
+            const now = new Date();
+            const currentH = now.getHours();
+            const currentM = now.getMinutes();
+            const currentS = now.getSeconds();
+
+            // За 3 секунды до целевого времени запускаем голосовой отсчет
+            if (currentH === targetH && currentM === targetM && currentS === (targetS - 3)) {
+                clearInterval(countdownTimer);
+                executeCountdown();
+            }
+        }, 200);
+    });
+
+    // Обратный отсчет: Три... Два... Один... Старт!
+    function executeCountdown() {
+        statusTextEl.textContent = "Приготовиться...";
+        statusTextEl.style.color = '#dc3545';
+        
+        // 3 секунды до старта (низкий пик)
+        playSound(440, 0.1); 
+        
+        setTimeout(() => { 
+            // 2 секунды до старта
+            playSound(440, 0.1); 
+        }, 1000);
+        
+        setTimeout(() => { 
+            // 1 секунда до старта
+            playSound(440, 0.1); 
+        }, 2000);
+
+        setTimeout(() => {
+            // ТОЧКА СТАРТА (Высокий чистый пик)
+            playSound(880, 0.15);
+            statusTextEl.textContent = "ОГОНЬ! Серия запущена!";
+            statusTextEl.style.color = '#28a745';
+            startMetronome();
+        }, 3000);
+    }
+
+    // Запуск бесконечных ударов метронома с заданным интервалом
+    function startMetronome() {
+        let beatCount = 1;
+        metronomeTimer = setInterval(() => {
+            playSound(587.33, 0.08); // Средний приятный пик на каждый шаг
+            beatCount++;
+            statusTextEl.textContent = `Клик №${beatCount}`;
+            
+            if (beatCount >= 12) {
+                clearInterval(metronomeTimer);
+                setTimeout(() => {
+                    statusTextEl.textContent = "Серия завершена. Перезагрузите страницу.";
+                    statusTextEl.style.color = '#666';
+                }, BEAT_INTERVAL);
+            }
+        }, BEAT_INTERVAL);
+    }
+</script>
+
+</body>
+</html>

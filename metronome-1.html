@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Снайперский Метроном</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      text-align: center;
+      margin-top: 50px;
+      background: #121212;
+      color: #fff;
+    }
+
+    #time {
+      font-size: 48px;
+      margin: 20px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #status {
+      font-size: 24px;
+      color: #00ff00;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Метроном Акции</h1>
+  <div id="time">00:00:00</div>
+  <div id="status">Ожидание запуска...</div>
+
+  <script>
+    // Создаем аудио-контекст для генерации точных "пиков"
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    // Целевые тайминги (на завтра для теста)
+    const TARGET_HOUR = 14;
+    const TARGET_MIN = 18;
+
+    // Массив секунд для озвучки
+    const countdown = { 28: 'Три', 30: 'Два', 32: 'Один' };
+
+    // Функция генерации звука "Пик"
+    function playBeep(frequency, duration) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    // Функция голосового отсчета через встроенный в браузер синтезатор речи
+    function speak(text) {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'ru-RU';
+      utterance.rate = 1.2; // Чуть быстрее обычной речи
+      window.speechSynthesis.speak(utterance);
+    }
+
+    let lastSecond = -1;
+
+    function checkTime() {
+      const now = new Date();
+      const h = now.getHours();
+      const m = now.getMinutes();
+      const s = now.getSeconds();
+
+      // Обновляем часы на экране
+      document.getElementById('time').innerText = now.toTimeString().split(' ')[0];
+
+      // Срабатывает строго один раз в секунду
+      if (s !== lastSecond) {
+        lastSecond = s;
+        console.log(h)
+
+        if (h === TARGET_HOUR && m === TARGET_MIN) {
+          document.getElementById('status').innerText = "Внимание! Идет отсчет...";
+
+          // Голосовой отсчет "Три, Два, Один"
+          if (countdown[s]) {
+            speak(countdown[s]);
+          }
+
+          // Самый первый клик - особый высокий "ПИК" ровно в :34
+          if (s === 34) {
+            playBeep(880, 0.2); // Высокий тон
+            document.getElementById('status').innerText = "КЛИК СТАРТ!";
+          }
+
+          // Все последующие клики каждые 2 секунды до :56 включительно
+          if (s > 34 && s <= 56 && s % 2 === 0) {
+            playBeep(440, 0.1); // Стандартный тон метронома
+            document.getElementById('status').innerText = `Клик в Окно! (${s} сек)`;
+          }
+        }
+      }
+      requestAnimationFrame(checkTime);
+    }
+
+    // Активируем аудио по первому клику на страницу (требование безопасности браузеров)
+    window.addEventListener('click', () => {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      document.getElementById('status').innerText = "Синхронизация с системным временем запущена...";
+      checkTime();
+    }, { once: true });
+  </script>
+</body>
+
+</html>
