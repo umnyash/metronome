@@ -51,7 +51,7 @@ function initMetronome() {
   function speak(text) {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'ru-RU';
-    utterance.rate = 1.5;
+    utterance.rate = 1.2;
     window.speechSynthesis.speak(utterance);
   }
 
